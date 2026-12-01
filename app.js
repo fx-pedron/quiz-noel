@@ -6,6 +6,18 @@
 
 const YEAR = 2026;
 const PEER_PREFIX = "quiznoel-fxp-";
+const PEER_OPTS = {
+  debug: 0,
+  config: {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:global.stun.twilio.com:3478" },
+      { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+    ]
+  }
+};
 const params = new URLSearchParams(location.search);
 const padTarget = params.get("m");
 const preview = location.hash === "#apercu";
@@ -285,7 +297,7 @@ function startTv() {
   let retried = false;
   function startPeer(id) {
     if (typeof Peer === "undefined") { document.getElementById("conn-t").textContent = "Manette indisponible"; return; }
-    peer = new Peer(id, { debug: 0 });
+    peer = new Peer(id, PEER_OPTS);
     peer.on("open", pid => { peerId = pid; renderQr(); renderConn(); });
     peer.on("connection", c => {
       c.on("open", () => { conns.add(c); renderConn(); send(c, stateMsg()); });
@@ -392,14 +404,16 @@ function startPad(target) {
     if (!peer || peer.destroyed) return;
     if (conn) { try { conn.close(); } catch (e) {} }
     conn = peer.connect(target, { reliable: true });
-    conn.on("open", () => sendMsg({ type: "hello" }));
+    const c = conn;
+    const guard = setTimeout(() => { if (conn === c && !c.open) { renderWaiting("Nouvelle tentative…"); retry(500); } }, 12000);
+    conn.on("open", () => { clearTimeout(guard); sendMsg({ type: "hello" }); });
     conn.on("data", m => { if (m && m.type === "state") { if (pending && (m.screen !== "q" || m.answered !== null || m.d !== pending.d || m.i !== pending.i)) pending = null; render(m); } });
     conn.on("close", () => { renderWaiting("Connexion perdue"); retry(3000); });
   }
 
   renderWaiting("Connexion à la télé…");
   if (typeof Peer === "undefined") { renderWaiting("Impossible de charger la manette"); return; }
-  peer = new Peer({ debug: 0 });
+  peer = new Peer(PEER_OPTS);
   peer.on("open", () => connect());
   peer.on("disconnected", () => { try { peer.reconnect(); } catch (e) {} });
   peer.on("error", err => {
