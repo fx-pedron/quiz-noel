@@ -139,10 +139,14 @@ function startTv() {
     }
     renderScore();
   }
+  function connLabel() {
+    const n = conns.size;
+    return n ? `${n} joueur${n > 1 ? "s" : ""} connecté${n > 1 ? "s" : ""}` : "Aucun joueur connecté";
+  }
   function connHtml() {
     const ps = players();
     const on = conns.size > 0;
-    return `<span class="mini-conn ${on ? "on" : ""}"><span class="led"></span>${ps.length ? ps.map(esc).join(", ") : on ? "Téléphone connecté" : "Aucun téléphone"}</span>`;
+    return `<span class="mini-conn ${on ? "on" : ""}"><span class="led"></span>${connLabel()}</span>`;
   }
   function topHtml(d) {
     return `<div class="top"><p class="t" id="stage-title">${title(d)}</p><div class="top-r"><span id="mini">${connHtml()}</span><button type="button" class="btn-ghost" id="close">Fermer</button></div></div>`;
@@ -516,7 +520,7 @@ function startTv() {
     const ps = players();
     const b = document.getElementById("conn");
     b.classList.toggle("on", conns.size > 0);
-    document.getElementById("conn-t").textContent = ps.length ? ps.join(", ") : conns.size ? "Téléphone connecté" : (peerId ? "Connecter un téléphone" : "Connexion en cours…");
+    document.getElementById("conn-t").textContent = conns.size ? connLabel() : (peerId ? "Connecter un téléphone" : "Connexion en cours…");
     const mini = document.getElementById("mini");
     if (mini) mini.innerHTML = connHtml();
   }
