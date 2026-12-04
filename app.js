@@ -599,12 +599,15 @@ function startPad(target) {
     return `<p class="status-pad ${on ? "on" : ""}"><span class="led"></span>${text}</p>`;
   }
   function frame(inner, t, who) {
+    // dans un jour ouvert (titre présent), un bouton pour revenir au calendrier
     app.innerHTML = `<div class="pad-wrap">
-      <div class="pad-head"><p class="t">${t || "Le grand quiz de l'Avent"}</p>${who ? `<button type="button" class="btn-ghost who" id="who">${esc(who)}</button>` : ""}</div>
+      <div class="pad-head"><p class="t">${t || "Le grand quiz de l'Avent"}</p><div class="pad-head-r">${t ? `<button type="button" class="btn-ghost who" id="pclose">Fermer</button>` : ""}${who && !t ? `<button type="button" class="btn-ghost who" id="who">${esc(who)}</button>` : ""}</div></div>
       ${inner}
     </div>`;
     const w = document.getElementById("who");
     if (w) w.addEventListener("click", () => sendMsg({ type: "switch" }));
+    const x = document.getElementById("pclose");
+    if (x) x.addEventListener("click", () => sendMsg({ type: "back" }));
   }
   function renderWaiting(msg) { frame(`<h2>${msg}</h2>${status(false, "En attente de la télé")}`); }
   function sendMsg(m) { try { if (conn && conn.open) conn.send(m); } catch (e) {} }
