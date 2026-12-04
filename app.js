@@ -12,7 +12,8 @@ const YEAR = 2026;
 const MAIN = "Liz";                    // le profil dont les réponses comptent pour les bonbons
 const DEFAULT_PROFILES = ["Liz", "Fx"];
 // réponses de Liz des premiers jours (jour : [index du choix pour chaque question]), à compléter
-const SEED_ANSWERS = {};
+const SEED_ANSWERS = {"1":[0,2,0,0,1],"2":[0,2,1,2,3,1,3,3,0,0],"3":[0,0,3,0,1],"4":[3,1,0,2,0]};
+// (jours 1 à 4 joués sur l'iPhone : 3/5, 10/10, 2/5, 4/5)
 const PEER_PREFIX = "quiznoel-fxp-";
 const PEER_OPTS = {
   debug: 0,
@@ -52,7 +53,10 @@ function startTv() {
   const PKEY = KEY + "-profiles";
   let answers = lsGet(KEY, {});        // les réponses de Liz, jour par jour (ses bonbons)
   // réponses déjà données ailleurs (premiers jours joués sur l'iPhone), reprises si ce jour est encore vide ici
-  if (!preview) for (const d in SEED_ANSWERS) if (!(answers[d] || []).length) answers[d] = SEED_ANSWERS[d].slice();
+  if (!preview && !lsGet(KEY + "-seed1", false)) {
+    for (const d in SEED_ANSWERS) answers[d] = SEED_ANSWERS[d].slice();
+    lsSet(KEY, answers); lsSet(KEY + "-seed1", true);
+  }
   let multi = lsGet(MKEY, null);       // partie à plusieurs : { d, i, scores:{nom:pts}, ans:{nom:k}, revealed, done, counted }
   let prof = lsGet(PKEY, null);        // { list:[noms], totals:{nom:{pts, games}} }
   if (!prof || !Array.isArray(prof.list)) prof = { list: DEFAULT_PROFILES.slice(), totals: {} };
