@@ -66,6 +66,11 @@ function startTv() {
   const conns = new Set();             // connexions ouvertes ; c.who = nom du profil une fois choisi
 
   function saveAnswers() { lsSet(KEY, answers); }
+  // réponses des autres profils, jour par jour (Liz garde sa clé historique)
+  const BKEY = KEY + "-by";
+  let ansBy = lsGet(BKEY, {});
+  function A(who) { return !who || who === MAIN ? answers : (ansBy[who] || (ansBy[who] = {})); }
+  function saveA(who) { if (!who || who === MAIN) saveAnswers(); else lsSet(BKEY, ansBy); }
   function saveMulti() { lsSet(MKEY, multi); }
   function saveProf() { lsSet(PKEY, prof); }
   saveProf();
@@ -96,16 +101,16 @@ function startTv() {
   const inner = document.getElementById("stage-in");
   const qrp = document.getElementById("qrp");
 
-  function dayScore(d) { const a = answers[d] || []; return a.reduce((s, c, i) => s + (c === QUIZ[d][i][2] ? 1 : 0), 0); }
-  function totals() {
+  function dayScore(d, who) { const a = A(who)[d] || []; return a.reduce((s, c, i) => s + (c === QUIZ[d][i][2] ? 1 : 0), 0); }
+  function totals(who) {
     let pts = 0, played = 0, total = 0;
-    for (const d in QUIZ) { played += (answers[d] || []).length; pts += dayScore(+d); total += QUIZ[d].length; }
+    for (const d in QUIZ) { played += (A(who)[d] || []).length; pts += dayScore(+d, who); total += QUIZ[d].length; }
     return { pts, played, total };
   }
-  function dayLabel(d) {
-    const n = QUIZ[d].length, a = answers[d] || [];
+  function dayLabel(d, who) {
+    const n = QUIZ[d].length, a = A(who)[d] || [];
     if (!isOpen(d)) return d === 24 ? "finale" : "fermé";
-    if (a.length >= n) return `${dayScore(d)} / ${n}`;
+    if (a.length >= n) return `${dayScore(d, who)} / ${n}`;
     if (a.length > 0) return `en cours ${a.length}/${n}`;
     return d === 24 ? "24 questions" : d === 2 ? "anniversaire" : "à jouer";
   }
@@ -113,11 +118,9 @@ function startTv() {
 
   /* ---------- rendu ---------- */
   function renderScore() {
-    const t = totals();
-    const ranked = Object.entries(prof.totals).filter(([, v]) => v.games > 0).sort((a, b) => b[1].pts - a[1].pts);
+    const rows = prof.list.map(n => [n, totals(n)]).filter(([n, t]) => n === MAIN || t.played > 0).sort((a, b) => b[1].pts - a[1].pts);
     document.getElementById("scorebar").innerHTML =
-      `<span>Bonbons de ${MAIN} : <strong>${t.pts}</strong></span><span>Questions jouées : <strong>${t.played} / ${t.total}</strong></span>` +
-      (ranked.length ? `<span>Parties à plusieurs : ${ranked.map(([n, v]) => `${esc(n)} <strong>${v.pts}</strong>`).join(" · ")}</span>` : "") +
+      `<span>Bonbons : ${rows.map(([n, t]) => `${esc(n)} <strong>${t.pts}</strong>`).join(" · ")}</span>` +
       (preview ? `<span class="flag">Mode aperçu : tout est ouvert</span>` : "");
   }
   function renderGrid() {
@@ -176,30 +179,52 @@ function startTv() {
 
   /* ---------- choix du mode ---------- */
   function canResume(d) { return !!(multi && multi.d === d && !multi.done); }
+  function multiDone(d) { return !!(multi && multi.d === d && multi.done); }
+  function finished(n, d) { return (A(n)[d] || []).length >= QUIZ[d].length; }
+  // un profil qui a déjà fini ce jour suit la partie sans jouer
+  function enroll(n) {
+    if (!multi || multi.scores[n] !== undefined || (multi.out && multi.out[n])) return;
+    if (finished(n, multi.d)) { (multi.out || (multi.out = {}))[n] = true; return; }
+    multi.scores[n] = 0;
+  }
+  function inGame() { return players().filter(n => multi && multi.scores[n] !== undefined); }
+  function soloCandidate() { const ps = players(); return ps.length === 1 ? ps[0] : ps.length ? null : MAIN; }
   function showChoose(d) {
     view = { screen: "choose", d };
-    const n = QUIZ[d].length, a = answers[d] || [];
+    const who = soloCandidate();
+    const n = QUIZ[d].length, a = who ? (A(who)[d] || []) : [];
     const soloDone = a.length >= n;
     const resume = canResume(d);
     inner.innerHTML = `${topHtml(d)}
       <div class="choose">
-        <button type="button" class="mode" id="m-solo"><span class="mode-t">${soloDone ? "Voir le score" : a.length ? "Reprendre" : "Solo"}</span><span class="mode-s">${soloDone ? `${dayScore(d)} / ${n}` : plural(n, "question")}</span></button>
-        <button type="button" class="mode" id="m-multi"><span class="mode-t">${resume ? "Reprendre la partie" : "À plusieurs"}</span><span class="mode-s">${resume ? `question ${Math.min(multi.i + 1, n)} sur ${n}` : "un téléphone par joueur"}</span></button>
+        <button type="button" class="mode" id="m-solo"><span class="mode-t">${soloDone ? "Voir le score" : a.length ? "Reprendre" : "Solo"}</span><span class="mode-s">${who ? esc(who) + " · " : ""}${soloDone ? `${dayScore(d, who)} / ${n}` : plural(n, "question")}</span></button>
+        <button type="button" class="mode" id="m-multi"><span class="mode-t">${resume ? "Reprendre la partie" : multiDone(d) ? "Classement" : "À plusieurs"}</span><span class="mode-s">${resume ? `question ${Math.min(multi.i + 1, n)} sur ${n}` : multiDone(d) ? "partie terminée" : "un téléphone par joueur"}</span></button>
       </div>`;
     bindClose();
-    document.getElementById("m-solo").addEventListener("click", () => startSolo(d));
-    document.getElementById("m-multi").addEventListener("click", () => resume ? resumeMulti() : showLobby(d));
+    document.getElementById("m-solo").addEventListener("click", () => who ? startSolo(d, who) : showPickSolo(d));
+    document.getElementById("m-multi").addEventListener("click", () => resume ? resumeMulti() : multiDone(d) ? showMend() : showLobby(d));
     broadcast();
   }
 
-  /* ---------- partie seule ---------- */
-  function startSolo(d) {
-    const a = answers[d] || [];
-    if (a.length >= QUIZ[d].length) showEnd(d); else showQ(d, a.length);
+  /* ---------- partie seule (rattachée au profil qui joue) ---------- */
+  function showPickSolo(d) {
+    view = { screen: "pick", d };
+    inner.innerHTML = `${topHtml(d)}
+      <h2 class="q">Qui joue ?</h2>
+      <div class="players">${players().map(n => `<button type="button" class="player pickp" data-n="${esc(n)}">${esc(n)}</button>`).join("")}</div>`;
+    bindClose();
+    inner.querySelectorAll(".pickp").forEach(b => b.addEventListener("click", () => startSolo(d, b.dataset.n)));
+    broadcast();
   }
 
-  function dotsHtml(d, idx) {
-    const a = answers[d] || [];
+  function startSolo(d, who) {
+    who = who || MAIN;
+    const a = A(who)[d] || [];
+    if (a.length >= QUIZ[d].length) showEnd(d, who); else showQ(d, a.length, who);
+  }
+
+  function dotsHtml(d, idx, who) {
+    const a = A(who)[d] || [];
     return QUIZ[d].map((q, i) => {
       let c = "dot";
       if (i < a.length) c += a[i] === q[2] ? " ok" : " ko";
@@ -208,12 +233,12 @@ function startTv() {
     }).join("");
   }
 
-  function showQ(d, i) {
-    view = { screen: "q", d, i };
+  function showQ(d, i, who) {
+    view = { screen: "q", d, i, who };
     const [q, o] = QUIZ[d][i];
     inner.innerHTML = `${topHtml(d)}
-      <div class="dots" aria-hidden="true">${dotsHtml(d, i)}</div>
-      <p class="count">Question ${i + 1} sur ${QUIZ[d].length}</p>
+      <div class="dots" aria-hidden="true">${dotsHtml(d, i, who)}</div>
+      <p class="count">${esc(who)} · Question ${i + 1} sur ${QUIZ[d].length}</p>
       <h2 class="q">${esc(q)}</h2>
       <div class="opts">${o.map((t, k) => `<button type="button" class="opt" data-k="${k}"><span class="k">${LETTERS[k]}</span><span>${esc(t)}</span></button>`).join("")}</div>
       <div class="feedback" id="fb" aria-live="polite"></div>
@@ -225,10 +250,12 @@ function startTv() {
   }
 
   function choose(d, i, k) {
-    const a = answers[d] || (answers[d] = []);
+    const who = view.who;
+    const store = A(who);
+    const a = store[d] || (store[d] = []);
     if (a.length !== i) return;
     a.push(k);
-    saveAnswers();
+    saveA(who);
     const [, o, good, x] = QUIZ[d][i];
     inner.querySelectorAll(".opt").forEach(b => {
       const kk = +b.dataset.k;
@@ -237,7 +264,7 @@ function startTv() {
       else if (kk === k) b.classList.add("wrong");
       else b.classList.add("dim");
     });
-    inner.querySelector(".dots").innerHTML = dotsHtml(d, i + 1);
+    inner.querySelector(".dots").innerHTML = dotsHtml(d, i + 1, who);
     const fb = document.getElementById("fb");
     const ok = k === good;
     fb.innerHTML = `<p class="v ${ok ? "ok" : "ko"}">${ok ? "Bien joué, un bonbon !" : "Raté ! C'était : " + esc(o[good])}</p><p>${esc(x)}</p>`;
@@ -253,10 +280,10 @@ function startTv() {
   function goNext() {
     if (view.screen === "mq") { multiNext(); return; }
     if (view.screen !== "q") return;
-    const { d, i } = view;
-    const a = answers[d] || [];
+    const { d, i, who } = view;
+    const a = A(who)[d] || [];
     if (a.length <= i) return;            // pas encore répondu
-    if (i + 1 >= QUIZ[d].length) showEnd(d); else showQ(d, i + 1);
+    if (i + 1 >= QUIZ[d].length) showEnd(d, who); else showQ(d, i + 1, who);
   }
 
   function endMsg(d, s, n) {
@@ -269,12 +296,13 @@ function startTv() {
       : "Journée difficile. Un bonbon de consolation quand même ?";
   }
 
-  function showEnd(d) {
-    view = { screen: "end", d };
-    const n = QUIZ[d].length, s = dayScore(d), a = answers[d];
+  function showEnd(d, who) {
+    who = who || MAIN;
+    view = { screen: "end", d, who };
+    const n = QUIZ[d].length, s = dayScore(d, who), a = A(who)[d];
     inner.innerHTML = `${topHtml(d)}
       <div class="end">
-        <p class="count">Score du jour</p>
+        <p class="count">Score du jour · ${esc(who)}</p>
         <p class="big">${s} / ${n}</p>
         <p>${endMsg(d, s, n)}</p>
         <ol class="recap">${QUIZ[d].map((q, i) => {
@@ -292,8 +320,8 @@ function startTv() {
   /* ---------- partie à plusieurs ---------- */
   function showLobby(d) {
     view = { screen: "lobby", d };
-    if (!multi || multi.d !== d || multi.done) multi = { d, i: 0, scores: {}, ans: {}, revealed: false, done: false, counted: false };
-    players().forEach(n => { if (multi.scores[n] === undefined) multi.scores[n] = 0; });
+    if (!multi || multi.d !== d || multi.done) multi = { d, i: 0, scores: {}, out: {}, ans: {}, revealed: false, done: false, counted: false };
+    players().forEach(enroll);
     saveMulti();
     renderLobby();
   }
@@ -306,8 +334,8 @@ function startTv() {
         <div class="lobby-qr"><div id="qr-lobby"></div></div>
         <div class="lobby-side">
           <h2 class="q">Qui joue ?</h2>
-          <ul class="players">${ps.length ? ps.map(n => `<li class="player ${n === MAIN ? "main" : ""}">${esc(n)}${n === MAIN ? " 🍬" : ""}</li>`).join("") : '<li class="none">En attente des joueurs…</li>'}</ul>
-          <button type="button" class="btn" id="start" ${ps.length ? "" : "disabled"}>C'est parti</button>
+          <ul class="players">${ps.length ? ps.map(n => { const out = multi.out && multi.out[n]; return `<li class="player ${out ? "out" : ""}">${esc(n)}${out ? " · déjà joué" : ""}</li>`; }).join("") : '<li class="none">En attente des joueurs…</li>'}</ul>
+          <button type="button" class="btn" id="start" ${inGame().length ? "" : "disabled"}>C'est parti</button>
         </div>
       </div>`;
     bindClose();
@@ -317,20 +345,20 @@ function startTv() {
   }
 
   function startMulti() {
-    if (view.screen !== "lobby" || !players().length) return;
-    players().forEach(n => { if (multi.scores[n] === undefined) multi.scores[n] = 0; });
+    if (view.screen !== "lobby" || !inGame().length) return;
+    players().forEach(enroll);
     saveMulti();
     showMq();
   }
 
   function resumeMulti() {
-    players().forEach(n => { if (multi.scores[n] === undefined) multi.scores[n] = 0; });
+    players().forEach(enroll);
     if (multi.i >= QUIZ[multi.d].length) showMend(); else showMq();
   }
 
   function chipsHtml() {
     const good = QUIZ[multi.d][multi.i][2];
-    const ids = [...new Set([...players(), ...Object.keys(multi.ans)])];
+    const ids = [...new Set([...inGame(), ...Object.keys(multi.ans)])];
     return ids.map(n => {
       const k = multi.ans[n];
       let cls = "chip", mark = "…";
@@ -371,11 +399,10 @@ function startTv() {
 
   function multiAnswer(who, i, k) {
     if (view.screen !== "mq" || multi.revealed || i !== multi.i) return;
-    if (multi.ans[who] !== undefined) return;
+    if (multi.ans[who] !== undefined || multi.scores[who] === undefined) return;
     multi.ans[who] = k;
-    if (multi.scores[who] === undefined) multi.scores[who] = 0;
     saveMulti();
-    const ps = players();
+    const ps = inGame();
     if (ps.length && ps.every(n => multi.ans[n] !== undefined)) { reveal(); return; }
     const ch = document.getElementById("chips");
     if (ch) ch.innerHTML = chipsHtml();
@@ -388,13 +415,12 @@ function startTv() {
     const good = QUIZ[d][i][2];
     multi.revealed = true;
     Object.entries(multi.ans).forEach(([n, k]) => { if (k === good) multi.scores[n] = (multi.scores[n] || 0) + 1; });
-    // la réponse de Liz compte aussi pour ses bonbons (si elle n'a pas déjà joué ce jour seule)
-    const a = answers[d] || (answers[d] = []);
-    if (a.length === i && (multi.ans[MAIN] !== undefined || multi.scores[MAIN] !== undefined)) {
-      const k = multi.ans[MAIN];
-      a.push(k === undefined ? -1 : k);
-      saveAnswers();
-    }
+    // chaque réponse compte aussi pour les bonbons du profil (s'il n'a pas déjà joué ce jour)
+    Object.keys(multi.scores).forEach(n => {
+      const store = A(n);
+      const a = store[d] || (store[d] = []);
+      if (a.length === i) { const k = multi.ans[n]; a.push(k === undefined ? -1 : k); saveA(n); }
+    });
     saveMulti();
     showMq();
   }
@@ -445,23 +471,23 @@ function startTv() {
 
   /* ---------- état envoyé aux téléphones ---------- */
   function stateFor(c) {
-    const t = totals();
+    const t = totals(c.who);
     const base = { type: "state", pts: t.pts, you: c.who || "" };
     if (!c.who) return { ...base, screen: "profile", profiles: prof.list };
     const v = view.screen;
     if (v === "grid") {
       const days = [];
-      for (let d = 1; d <= 24; d++) days.push({ d, open: isOpen(d), today: isToday(d), label: dayLabel(d), done: isOpen(d) && (answers[d] || []).length >= QUIZ[d].length });
+      for (let d = 1; d <= 24; d++) days.push({ d, open: isOpen(d), today: isToday(d), label: dayLabel(d, c.who), done: isOpen(d) && (A(c.who)[d] || []).length >= QUIZ[d].length });
       return { ...base, screen: "grid", days };
     }
     if (v === "locked") return { ...base, screen: "locked", d: view.d, title: title(view.d) };
-    if (v === "choose") return { ...base, screen: "choose", d: view.d, title: title(view.d), resume: canResume(view.d) };
-    if (v === "end") return { ...base, screen: "end", d: view.d, title: title(view.d), s: dayScore(view.d), n: QUIZ[view.d].length };
-    if (v === "lobby") return { ...base, screen: "lobby", d: view.d, title: title(view.d), players: players() };
+    if (v === "choose" || v === "pick") { const a = A(c.who)[view.d] || []; return { ...base, screen: "choose", d: view.d, title: title(view.d), resume: canResume(view.d), mdone: multiDone(view.d), solo: a.length >= QUIZ[view.d].length ? "Voir mon score" : a.length ? "Reprendre" : "Solo" }; }
+    if (v === "end") return { ...base, screen: "end", d: view.d, title: title(view.d), s: dayScore(view.d, view.who), n: QUIZ[view.d].length, player: view.who };
+    if (v === "lobby") return { ...base, screen: "lobby", d: view.d, title: title(view.d), players: inGame(), out: !!(multi.out && multi.out[c.who]) };
     if (v === "mq") {
       const [qt, o, good] = QUIZ[multi.d][multi.i];
       const mine = multi.ans[c.who];
-      return { ...base, screen: "mq", q: qt, d: multi.d, i: multi.i, n: QUIZ[multi.d].length, title: title(multi.d), opts: o, answered: mine === undefined ? null : mine, revealed: multi.revealed, good: multi.revealed ? good : null, last: multi.i + 1 >= QUIZ[multi.d].length, myPts: multi.scores[c.who] || 0 };
+      return { ...base, screen: "mq", q: qt, out: multi.scores[c.who] === undefined, d: multi.d, i: multi.i, n: QUIZ[multi.d].length, title: title(multi.d), opts: o, answered: mine === undefined ? null : mine, revealed: multi.revealed, good: multi.revealed ? good : null, last: multi.i + 1 >= QUIZ[multi.d].length, myPts: multi.scores[c.who] || 0 };
     }
     if (v === "mend") {
       const rows = Object.entries(multi.scores).sort((a, b) => b[1] - a[1]);
@@ -470,19 +496,19 @@ function startTv() {
     }
     const { d, i } = view;
     const [qt, o, good] = QUIZ[d][i];
-    const a = answers[d] || [];
+    const a = A(view.who)[d] || [];
     const answered = a.length > i ? a[i] : null;
-    return { ...base, screen: "q", q: qt, d, i, n: QUIZ[d].length, title: title(d), opts: o, answered, good: answered === null ? null : good, last: i + 1 >= QUIZ[d].length };
+    return { ...base, screen: "q", q: qt, player: view.who, mine: c.who === view.who, d, i, n: QUIZ[d].length, title: title(d), opts: o, answered, good: answered === null ? null : good, last: i + 1 >= QUIZ[d].length };
   }
   function send(c, m) { try { if (c.open) c.send(m); } catch (e) {} }
   function broadcast() { conns.forEach(c => send(c, stateFor(c))); const mini = document.getElementById("mini"); if (mini) mini.innerHTML = connHtml(); }
 
   function playersChanged() {
     renderConn();
-    if (view.screen === "lobby") { players().forEach(n => { if (multi.scores[n] === undefined) multi.scores[n] = 0; }); saveMulti(); renderLobby(); return; }
+    if (view.screen === "lobby") { players().forEach(enroll); saveMulti(); renderLobby(); return; }
     if (view.screen === "mq") {
       if (!multi.revealed) {
-        const ps = players();
+        const ps = inGame();
         if (ps.length && ps.every(n => multi.ans[n] !== undefined)) { reveal(); return; }
       }
       const ch = document.getElementById("chips"); if (ch) ch.innerHTML = chipsHtml();
@@ -505,13 +531,13 @@ function startTv() {
     if (m.type === "switch") { c.who = null; playersChanged(); return; }
     if (!c.who) return;
     if (m.type === "answer") {
-      if (view.screen === "q" && m.d === view.d && m.i === view.i && Number.isInteger(m.k) && m.k >= 0 && m.k < QUIZ[view.d][view.i][1].length) { choose(view.d, view.i, m.k); return; }
+      if (view.screen === "q" && c.who === view.who && m.d === view.d && m.i === view.i && Number.isInteger(m.k) && m.k >= 0 && m.k < QUIZ[view.d][view.i][1].length) { choose(view.d, view.i, m.k); return; }
       if (view.screen === "mq" && m.d === multi.d && Number.isInteger(m.k) && m.k >= 0 && m.k < QUIZ[multi.d][multi.i][1].length) { multiAnswer(c.who, m.i, m.k); return; }
       return;
     }
     if (m.type === "next") { goNext(); return; }
     if (m.type === "open" && view.screen === "grid" && Number.isInteger(m.d) && m.d >= 1 && m.d <= 24) { openDay(m.d); return; }
-    if (m.type === "mode" && view.screen === "choose") { if (m.mode === "solo") startSolo(view.d); else if (canResume(view.d)) resumeMulti(); else showLobby(view.d); return; }
+    if (m.type === "mode" && (view.screen === "choose" || view.screen === "pick")) { if (m.mode === "solo") startSolo(view.d, c.who); else if (canResume(view.d)) resumeMulti(); else if (multiDone(view.d)) showMend(); else showLobby(view.d); return; }
     if (m.type === "start" && view.screen === "lobby") { startMulti(); return; }
     if (m.type === "back" && view.screen !== "grid") { closeStage(); return; }
   }
@@ -648,26 +674,26 @@ function startPad(target) {
     }
     if (s.screen === "choose") {
       frame(`<div class="keys">
-        <button type="button" class="btn" id="solo">Solo</button>
-        <button type="button" class="btn" id="multi">${s.resume ? "Reprendre la partie" : "À plusieurs"}</button></div>`, esc(s.title), who);
+        <button type="button" class="btn" id="solo">${esc(s.solo || "Solo")}</button>
+        <button type="button" class="btn" id="multi">${s.resume ? "Reprendre la partie" : s.mdone ? "Classement" : "À plusieurs"}</button></div>`, esc(s.title), who);
       document.getElementById("solo").addEventListener("click", () => sendMsg({ type: "mode", mode: "solo" }));
       document.getElementById("multi").addEventListener("click", () => sendMsg({ type: "mode", mode: "multi" }));
       return;
     }
     if (s.screen === "end") {
-      frame(`<p class="sub">Score du jour</p><p class="big">${s.s} / ${s.n}</p><button type="button" class="btn" id="back">Retour au calendrier</button>`, esc(s.title), who);
+      frame(`<p class="sub">Score du jour · ${esc(s.player || "")}</p><p class="big">${s.s} / ${s.n}</p><button type="button" class="btn" id="back">Retour au calendrier</button>`, esc(s.title), who);
       document.getElementById("back").addEventListener("click", () => sendMsg({ type: "back" }));
       return;
     }
     if (s.screen === "lobby") {
-      frame(`<h2>${plural(s.players.length, "joueur")}</h2>
+      frame(`${s.out ? `<p class="sub">Déjà joué ce jour</p>` : ""}<h2>${plural(s.players.length, "joueur")}</h2>
         <ul class="pad-players">${s.players.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
         <button type="button" class="btn" id="start">C'est parti</button>`, esc(s.title), who);
       document.getElementById("start").addEventListener("click", () => sendMsg({ type: "start" }));
       return;
     }
     if (s.screen === "mq") {
-      const locked = s.answered !== null || s.revealed || (pending && pending.d === s.d && pending.i === s.i);
+      const locked = s.out || s.answered !== null || s.revealed || (pending && pending.d === s.d && pending.i === s.i);
       let foot = "";
       if (s.revealed) {
         const ok = s.answered === s.good;
@@ -676,6 +702,7 @@ function startPad(target) {
       } else if (s.answered !== null) {
         foot = `<p class="sub">Réponse envoyée</p>`;
       }
+      if (s.out) foot = `<p class="sub">Déjà joué ce jour</p>`;
       frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p><h2 class="pad-q">${esc(s.q || "")}</h2>${keysHtml(s.opts, s.answered, s.good, locked)}${foot}`, esc(s.title), who);
       bindKeys(s, "mq");
       const nx = document.getElementById("next");
@@ -691,14 +718,15 @@ function startPad(target) {
     }
     // question, partie seule
     const answered = s.answered;
-    const locked = answered !== null || (pending && pending.d === s.d && pending.i === s.i);
+    const locked = !s.mine || answered !== null || (pending && pending.d === s.d && pending.i === s.i);
     let verdict = "";
     if (answered !== null) {
       const ok = answered === s.good;
       verdict = `<p class="verdict-pad ${ok ? "ok" : "ko"}">${ok ? "Bien joué, un bonbon !" : "Raté ! Regarde la télé."}</p>
         <button type="button" class="btn" id="next">${s.last ? "Voir le score" : "Question suivante"}</button>`;
     }
-    frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p><h2 class="pad-q">${esc(s.q || "")}</h2>${keysHtml(s.opts, answered, s.good, locked)}${verdict}`, esc(s.title), who);
+    if (!s.mine) verdict = `<p class="sub">Au tour de ${esc(s.player)}</p>`;
+    frame(`<p class="sub">${esc(s.player)} · Question ${s.i + 1} sur ${s.n}</p><h2 class="pad-q">${esc(s.q || "")}</h2>${keysHtml(s.opts, answered, s.good, locked)}${verdict}`, esc(s.title), who);
     bindKeys(s, "q");
     const nx = document.getElementById("next");
     if (nx) nx.addEventListener("click", () => sendMsg({ type: "next" }));
