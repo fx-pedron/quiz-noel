@@ -164,7 +164,7 @@ body.pad { font-size: 18px; }
 .verdict-pad.ok { color: #8fd4a6; }
 .verdict-pad.ko { color: #f19aa0; }
 .pad .btn { width: 100%; padding: 18px; font-size: 1.1rem; }
-.pad .big { font-family: var(--font-display); font-size: 4.5rem; color: var(--gold); line-height: 1; margin: 0; text-align: center; }
+.pad p.big { font-family: var(--font-display); font-size: 4.5rem; color: var(--gold); line-height: 1; margin: 0; text-align: center; }
 .status-pad { color: var(--muted); font-size: .9rem; display: flex; align-items: center; gap: 8px; }
 .status-pad .led { width: 9px; height: 9px; border-radius: 50%; background: #8a6a6f; }
 .status-pad.on .led { background: #5fd38a; }
@@ -200,6 +200,53 @@ body.pad { font-size: 18px; }
   .qr-card h2 { font-size: 1.5rem; }
 }
 .awake-tip { font-size: .8rem; color: var(--muted); }
+
+/* Choix du mode, partie à plusieurs, profils */
+.head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.choose { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+@media (max-width: 640px) { .choose { grid-template-columns: 1fr; } }
+.mode { display: grid; gap: 6px; text-align: left; padding: 28px 24px; border-radius: 14px; border: 2px solid var(--cream); background: var(--cream); color: var(--ink); font: inherit; cursor: pointer; }
+.mode:hover, .mode:focus-visible { border-color: var(--gold); outline: none; }
+.mode-t { font-family: var(--font-display); font-size: 2rem; line-height: 1.1; }
+.mode-s { color: #6d5a52; }
+.lobby { display: grid; grid-template-columns: auto 1fr; gap: 32px; align-items: center; }
+@media (max-width: 640px) { .lobby { grid-template-columns: 1fr; justify-items: center; } }
+.lobby-qr { background: #fff; padding: 14px; border-radius: 12px; }
+.lobby-side { display: grid; gap: 16px; justify-items: start; }
+.players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.player { background: var(--wine-2); border: 1px solid var(--wine-3); border-radius: 99px; padding: 8px 16px; font-size: 1.1rem; }
+.player.main { border-color: var(--gold); }
+.players .none { color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { background: var(--wine-2); border: 1px solid var(--wine-3); border-radius: 99px; padding: 6px 14px; color: var(--muted); }
+.chip b { margin-left: 4px; }
+.chip.in { color: var(--cream); border-color: var(--gold); }
+.chip.ok { background: var(--good); border-color: var(--good); color: #fff; }
+.chip.ko { background: var(--wine-3); color: var(--cream); }
+.board { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; max-width: 520px; }
+.board li { display: grid; grid-template-columns: 2em 1fr auto; gap: 10px; align-items: center; background: var(--wine-2); border-radius: 8px; padding: 8px 14px; }
+.board li.main { border: 1px solid var(--gold); }
+.board .r { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+.board .p { font-weight: 700; font-variant-numeric: tabular-nums; }
+.end .board { margin-top: 6px; }
+div.opt { cursor: default; }
+.profiles { display: grid; gap: 10px; }
+.name-form { display: grid; gap: 10px; margin-top: 10px; }
+.name-form input { font: inherit; font-size: 1.1rem; padding: 14px 16px; border-radius: 10px; border: 2px solid var(--wine-3); background: var(--wine-2); color: var(--cream); }
+.name-form input:focus-visible { outline: none; border-color: var(--gold); }
+.pad .btn-ghost.who { padding: 6px 14px; font-size: .85rem; }
+.pad-players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pad-players li { background: var(--wine-2); border-radius: 99px; padding: 6px 14px; }
+.key.picked { border-color: var(--gold); }
+.center { text-align: center; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .mode { padding: 16px 18px; }
+  .mode-t { font-size: 1.5rem; }
+  .lobby { gap: 20px; }
+  .chip { padding: 4px 10px; font-size: .85rem; }
+  .board li { padding: 5px 10px; }
+}
 </style>
 </head>
 <body>
