@@ -183,7 +183,7 @@ function startTv() {
     const resume = canResume(d);
     inner.innerHTML = `${topHtml(d)}
       <div class="choose">
-        <button type="button" class="mode" id="m-solo"><span class="mode-t">${soloDone ? "Voir le score" : a.length ? "Reprendre" : "Jouer seule"}</span><span class="mode-s">${soloDone ? `${dayScore(d)} / ${n}` : plural(n, "question")}</span></button>
+        <button type="button" class="mode" id="m-solo"><span class="mode-t">${soloDone ? "Voir le score" : a.length ? "Reprendre" : "Solo"}</span><span class="mode-s">${soloDone ? `${dayScore(d)} / ${n}` : plural(n, "question")}</span></button>
         <button type="button" class="mode" id="m-multi"><span class="mode-t">${resume ? "Reprendre la partie" : "À plusieurs"}</span><span class="mode-s">${resume ? `question ${Math.min(multi.i + 1, n)} sur ${n}` : "un téléphone par joueur"}</span></button>
       </div>`;
     bindClose();
@@ -648,7 +648,7 @@ function startPad(target) {
     }
     if (s.screen === "choose") {
       frame(`<div class="keys">
-        <button type="button" class="btn" id="solo">Jouer seule</button>
+        <button type="button" class="btn" id="solo">Solo</button>
         <button type="button" class="btn" id="multi">${s.resume ? "Reprendre la partie" : "À plusieurs"}</button></div>`, esc(s.title), who);
       document.getElementById("solo").addEventListener("click", () => sendMsg({ type: "mode", mode: "solo" }));
       document.getElementById("multi").addEventListener("click", () => sendMsg({ type: "mode", mode: "multi" }));
