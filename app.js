@@ -656,7 +656,10 @@ function startPad(target) {
         <div class="profiles">${s.profiles.map(p => `<button type="button" class="btn prof" data-n="${esc(p)}">${esc(p)}</button>`).join("")}</div>
         <form class="name-form" id="nf"><label class="sub" for="nm">Nouveau pseudo</label>
           <input id="nm" name="nm" autocomplete="nickname" maxlength="20" required>
-          <button type="submit" class="btn-ghost">Créer</button></form>`);
+          <button type="submit" class="btn-ghost">Créer</button></form>
+        ${name && s.profiles.includes(name) ? `<button type="button" class="btn-ghost" id="pback">Retour</button>` : ""}`);
+      const pb = document.getElementById("pback");
+      if (pb) pb.addEventListener("click", () => pick(name));
       app.querySelectorAll(".prof").forEach(b => b.addEventListener("click", () => pick(b.dataset.n)));
       document.getElementById("nf").addEventListener("submit", e => { e.preventDefault(); const v = document.getElementById("nm").value.trim(); if (v) pick(v); });
       return;
