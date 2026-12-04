@@ -459,9 +459,9 @@ function startTv() {
     if (v === "end") return { ...base, screen: "end", d: view.d, title: title(view.d), s: dayScore(view.d), n: QUIZ[view.d].length };
     if (v === "lobby") return { ...base, screen: "lobby", d: view.d, title: title(view.d), players: players() };
     if (v === "mq") {
-      const [, o, good] = QUIZ[multi.d][multi.i];
+      const [qt, o, good] = QUIZ[multi.d][multi.i];
       const mine = multi.ans[c.who];
-      return { ...base, screen: "mq", d: multi.d, i: multi.i, n: QUIZ[multi.d].length, title: title(multi.d), opts: o, answered: mine === undefined ? null : mine, revealed: multi.revealed, good: multi.revealed ? good : null, last: multi.i + 1 >= QUIZ[multi.d].length, myPts: multi.scores[c.who] || 0 };
+      return { ...base, screen: "mq", q: qt, d: multi.d, i: multi.i, n: QUIZ[multi.d].length, title: title(multi.d), opts: o, answered: mine === undefined ? null : mine, revealed: multi.revealed, good: multi.revealed ? good : null, last: multi.i + 1 >= QUIZ[multi.d].length, myPts: multi.scores[c.who] || 0 };
     }
     if (v === "mend") {
       const rows = Object.entries(multi.scores).sort((a, b) => b[1] - a[1]);
@@ -469,10 +469,10 @@ function startTv() {
       return { ...base, screen: "mend", d: multi.d, title: title(multi.d), rank: rank < 0 ? null : rank + 1, myPts: rank < 0 ? 0 : rows[rank][1], n: QUIZ[multi.d].length };
     }
     const { d, i } = view;
-    const [, o, good] = QUIZ[d][i];
+    const [qt, o, good] = QUIZ[d][i];
     const a = answers[d] || [];
     const answered = a.length > i ? a[i] : null;
-    return { ...base, screen: "q", d, i, n: QUIZ[d].length, title: title(d), opts: o, answered, good: answered === null ? null : good, last: i + 1 >= QUIZ[d].length };
+    return { ...base, screen: "q", q: qt, d, i, n: QUIZ[d].length, title: title(d), opts: o, answered, good: answered === null ? null : good, last: i + 1 >= QUIZ[d].length };
   }
   function send(c, m) { try { if (c.open) c.send(m); } catch (e) {} }
   function broadcast() { conns.forEach(c => send(c, stateFor(c))); const mini = document.getElementById("mini"); if (mini) mini.innerHTML = connHtml(); }
@@ -673,7 +673,7 @@ function startPad(target) {
       } else if (s.answered !== null) {
         foot = `<p class="sub">Réponse envoyée</p>`;
       }
-      frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p>${keysHtml(s.opts, s.answered, s.good, locked)}${foot}`, esc(s.title), who);
+      frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p><h2 class="pad-q">${esc(s.q || "")}</h2>${keysHtml(s.opts, s.answered, s.good, locked)}${foot}`, esc(s.title), who);
       bindKeys(s, "mq");
       const nx = document.getElementById("next");
       if (nx) nx.addEventListener("click", () => sendMsg({ type: "next" }));
@@ -695,7 +695,7 @@ function startPad(target) {
       verdict = `<p class="verdict-pad ${ok ? "ok" : "ko"}">${ok ? "Bien joué, un bonbon !" : "Raté ! Regarde la télé."}</p>
         <button type="button" class="btn" id="next">${s.last ? "Voir le score" : "Question suivante"}</button>`;
     }
-    frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p>${keysHtml(s.opts, answered, s.good, locked)}${verdict}`, esc(s.title), who);
+    frame(`<p class="sub">Question ${s.i + 1} sur ${s.n}</p><h2 class="pad-q">${esc(s.q || "")}</h2>${keysHtml(s.opts, answered, s.good, locked)}${verdict}`, esc(s.title), who);
     bindKeys(s, "q");
     const nx = document.getElementById("next");
     if (nx) nx.addEventListener("click", () => sendMsg({ type: "next" }));
