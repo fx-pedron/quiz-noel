@@ -652,7 +652,8 @@ function startPad(target) {
     const x = document.getElementById("pclose");
     if (x) x.addEventListener("click", () => sendMsg({ type: "back" }));
   }
-  function renderWaiting(msg) { frame(`<h2>${msg}</h2>${status(false, "En attente de la télé")}`); }
+  let diag = "";
+  function renderWaiting(msg) { frame(`<h2>${msg}</h2>${status(false, "En attente de la télé")}${diag ? `<p class="sub diag">${esc(diag)}</p>` : ""}`); }
   function sendMsg(m) { try { if (conn && conn.open) conn.send(m); } catch (e) {} }
   function pick(n) { name = n; lsSet("quiz-pad-name", name); sendMsg({ type: "profile", name }); }
 
@@ -765,10 +766,11 @@ function startPad(target) {
   function connect() {
     if (!peer || peer.destroyed) return;
     if (conn) { try { conn.close(); } catch (e) {} }
+    diag = "étape 2 · liaison avec la télé";
     conn = peer.connect(target, { reliable: true, serialization: "json" });
     const c = conn;
-    const guard = setTimeout(() => { if (conn === c && !c.open) { renderWaiting("Nouvelle tentative…"); retry(500); } }, 12000);
-    conn.on("open", () => { clearTimeout(guard); lastData = Date.now(); sendMsg({ type: "hello", name, cid }); });
+    const guard = setTimeout(() => { if (conn === c && !c.open) { diag = "étape 2 · la liaison directe n'aboutit pas"; renderWaiting("Nouvelle tentative…"); retry(500); } }, 12000);
+    conn.on("open", () => { clearTimeout(guard); diag = ""; lastData = Date.now(); sendMsg({ type: "hello", name, cid }); });
     conn.on("data", m => { lastData = Date.now(); if (m && m.type === "state") { if (pending && (!(m.screen === "q" || m.screen === "mq") || m.answered !== null || m.revealed || m.d !== pending.d || m.i !== pending.i)) pending = null; render(m); } });
     conn.on("close", () => { if (conn === c) { renderWaiting("Reconnexion…"); retry(2000); } });
     conn.on("error", () => { if (conn === c) retry(2000); });
@@ -776,9 +778,27 @@ function startPad(target) {
 
   renderWaiting("Connexion à la télé…");
   if (typeof Peer === "undefined") { renderWaiting("Impossible de charger la manette"); return; }
-  peer = new Peer(PEER_OPTS);
-  // ne relance pas une connexion qui marche quand le service de mise en relation se reconnecte
-  peer.on("open", () => { if (!conn || !conn.open) connect(); });
+  // le service de mise en relation peut ne jamais répondre : on recrée le pair au bout de 10 s
+  let peerGuard = null;
+  function startPeer(note) {
+    if (peer) { try { peer.destroy(); } catch (e) {} }
+    diag = note || "étape 1 · service de mise en relation";
+    renderWaiting("Connexion à la télé…");
+    const p = peer = new Peer(PEER_OPTS);
+    clearTimeout(peerGuard);
+    peerGuard = setTimeout(() => { if (peer === p && !p.open) { startPeer("étape 1 · service injoignable, nouvel essai"); } }, 10000);
+    p.on("open", () => { clearTimeout(peerGuard); if (!conn || !conn.open) connect(); });
+    p.on("disconnected", () => { if (peer === p) { try { p.reconnect(); } catch (e) {} } });
+    p.on("error", err => {
+      if (peer !== p) return;
+      const t = (err && err.type) || "inconnue";
+      if (t === "peer-unavailable") { diag = ""; renderWaiting("La télé n'est pas joignable"); retry(4000); return; }
+      diag = "erreur " + t;
+      renderWaiting("Nouvelle tentative…");
+      if (!p.open || t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed") setTimeout(() => { if (peer === p) startPeer("erreur " + t + ", nouvel essai"); }, 3000);
+    });
+  }
+  startPeer();
   // battement de cœur : la télé sait qu'on est là, et on se reconnecte si elle ne répond plus
   setInterval(() => {
     if (conn && conn.open) {
@@ -786,8 +806,4 @@ function startPad(target) {
       if (Date.now() - lastData > 12000) { renderWaiting("Reconnexion…"); retry(200); }
     }
   }, 3000);
-  peer.on("disconnected", () => { try { peer.reconnect(); } catch (e) {} });
-  peer.on("error", err => {
-    if (err && err.type === "peer-unavailable") { renderWaiting("La télé n'est pas joignable"); retry(4000); }
-  });
 }
