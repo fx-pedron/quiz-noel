@@ -470,10 +470,12 @@ function startTv() {
   });
 
   /* ---------- état envoyé aux téléphones ---------- */
+  // profils déjà pris par un autre téléphone connecté
+  function takenBy(c) { return [...conns].filter(o => o !== c && o.who).map(o => o.who); }
   function stateFor(c) {
     const t = totals(c.who);
     const base = { type: "state", pts: t.pts, you: c.who || "" };
-    if (!c.who) return { ...base, screen: "profile", profiles: prof.list };
+    if (!c.who) return { ...base, screen: "profile", profiles: prof.list, taken: takenBy(c) };
     const v = view.screen;
     if (v === "grid") {
       const days = [];
@@ -531,7 +533,7 @@ function startTv() {
         const v = m.name.trim().slice(0, 20);
         if (v) { prof.list.push(v); saveProf(); n = v; }
       }
-      c.who = n;
+      c.who = n && !takenBy(c).includes(n) ? n : null;
       playersChanged();
       return;
     }
@@ -671,14 +673,14 @@ function startPad(target) {
     const who = s.you;
     if (s.screen === "profile") {
       frame(`<h2>Qui es-tu ?</h2>
-        <div class="profiles">${s.profiles.map(p => `<button type="button" class="btn prof" data-n="${esc(p)}">${esc(p)}</button>`).join("")}</div>
+        <div class="profiles">${s.profiles.map(p => `<button type="button" class="btn prof" data-n="${esc(p)}"${(s.taken || []).includes(p) ? " disabled" : ""}>${esc(p)}</button>`).join("")}</div>
         <form class="name-form" id="nf"><label class="sub" for="nm">Nouveau pseudo</label>
           <input id="nm" name="nm" autocomplete="nickname" maxlength="20" required>
           <button type="submit" class="btn-ghost">Créer</button></form>
-        ${name && s.profiles.includes(name) ? `<button type="button" class="btn-ghost" id="pback">Retour</button>` : ""}`);
+        ${name && s.profiles.includes(name) && !(s.taken || []).includes(name) ? `<button type="button" class="btn-ghost" id="pback">Retour</button>` : ""}`);
       const pb = document.getElementById("pback");
       if (pb) pb.addEventListener("click", () => pick(name));
-      app.querySelectorAll(".prof").forEach(b => b.addEventListener("click", () => pick(b.dataset.n)));
+      app.querySelectorAll(".prof:not(:disabled)").forEach(b => b.addEventListener("click", () => pick(b.dataset.n)));
       document.getElementById("nf").addEventListener("submit", e => { e.preventDefault(); const v = document.getElementById("nm").value.trim(); if (v) pick(v); });
       return;
     }
