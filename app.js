@@ -518,6 +518,13 @@ function startTv() {
 
   function onPadMsg(c, m) {
     if (!m || typeof m !== "object") return;
+    c.seen = Date.now();
+    if (m.type === "ping") return;
+    if (m.type === "hello" && typeof m.cid === "string") {
+      // un même téléphone qui se reconnecte : on ferme ses anciennes connexions
+      c.cid = m.cid;
+      [...conns].forEach(o => { if (o !== c && o.cid === c.cid) { conns.delete(o); try { o.close(); } catch (e) {} } });
+    }
     if (m.type === "hello" || m.type === "profile") {
       let n = findProfile(m.name);
       if (!n && m.type === "profile" && typeof m.name === "string") {
@@ -577,7 +584,7 @@ function startTv() {
     peer = new Peer(id, PEER_OPTS);
     peer.on("open", pid => { peerId = pid; renderQr(); renderConn(); });
     peer.on("connection", c => {
-      c.on("open", () => { conns.add(c); renderConn(); send(c, stateFor(c)); });
+      c.on("open", () => { c.seen = Date.now(); conns.add(c); renderConn(); send(c, stateFor(c)); });
       c.on("data", m => onPadMsg(c, m));
       const gone = () => { if (conns.delete(c)) playersChanged(); };
       c.on("close", gone);
@@ -597,6 +604,13 @@ function startTv() {
   document.getElementById("qr-close").addEventListener("click", () => qrp.classList.remove("open"));
   window.addEventListener("hashchange", () => location.reload());
   setInterval(broadcast, 4000);   // renvoie l'état au cas où un message se serait perdu
+  // un téléphone silencieux depuis 15 s est considéré comme parti
+  setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    [...conns].forEach(c => { if (now - (c.seen || 0) > 15000) { conns.delete(c); try { c.close(); } catch (e) {} changed = true; } });
+    if (changed) playersChanged();
+  }, 5000);
 
   /* ---------- garder l'écran allumé pendant la partie ---------- */
   let wake = null;
@@ -619,6 +633,9 @@ function startPad(target) {
   const app = document.getElementById("app");
   let conn = null, peer = null, last = null, pending = null, retryT = null;
   let name = lsGet("quiz-pad-name", "");
+  let cid = lsGet("quiz-pad-cid", null);
+  if (!cid) { cid = "c" + Math.random().toString(36).slice(2, 10); lsSet("quiz-pad-cid", cid); }
+  let lastData = 0;
   function retry(ms) { if (retryT) return; retryT = setTimeout(() => { retryT = null; connect(); }, ms); }
 
   function status(on, text) {
@@ -748,18 +765,27 @@ function startPad(target) {
   function connect() {
     if (!peer || peer.destroyed) return;
     if (conn) { try { conn.close(); } catch (e) {} }
-    conn = peer.connect(target, { reliable: true });
+    conn = peer.connect(target, { reliable: true, serialization: "json" });
     const c = conn;
     const guard = setTimeout(() => { if (conn === c && !c.open) { renderWaiting("Nouvelle tentative…"); retry(500); } }, 12000);
-    conn.on("open", () => { clearTimeout(guard); sendMsg({ type: "hello", name }); });
-    conn.on("data", m => { if (m && m.type === "state") { if (pending && (!(m.screen === "q" || m.screen === "mq") || m.answered !== null || m.revealed || m.d !== pending.d || m.i !== pending.i)) pending = null; render(m); } });
-    conn.on("close", () => { if (conn === c) { renderWaiting("Connexion perdue"); retry(3000); } });
+    conn.on("open", () => { clearTimeout(guard); lastData = Date.now(); sendMsg({ type: "hello", name, cid }); });
+    conn.on("data", m => { lastData = Date.now(); if (m && m.type === "state") { if (pending && (!(m.screen === "q" || m.screen === "mq") || m.answered !== null || m.revealed || m.d !== pending.d || m.i !== pending.i)) pending = null; render(m); } });
+    conn.on("close", () => { if (conn === c) { renderWaiting("Reconnexion…"); retry(2000); } });
+    conn.on("error", () => { if (conn === c) retry(2000); });
   }
 
   renderWaiting("Connexion à la télé…");
   if (typeof Peer === "undefined") { renderWaiting("Impossible de charger la manette"); return; }
   peer = new Peer(PEER_OPTS);
-  peer.on("open", () => connect());
+  // ne relance pas une connexion qui marche quand le service de mise en relation se reconnecte
+  peer.on("open", () => { if (!conn || !conn.open) connect(); });
+  // battement de cœur : la télé sait qu'on est là, et on se reconnecte si elle ne répond plus
+  setInterval(() => {
+    if (conn && conn.open) {
+      sendMsg({ type: "ping" });
+      if (Date.now() - lastData > 12000) { renderWaiting("Reconnexion…"); retry(200); }
+    }
+  }, 3000);
   peer.on("disconnected", () => { try { peer.reconnect(); } catch (e) {} });
   peer.on("error", err => {
     if (err && err.type === "peer-unavailable") { renderWaiting("La télé n'est pas joignable"); retry(4000); }
