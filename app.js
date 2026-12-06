@@ -772,7 +772,7 @@ function startPad(target) {
     const guard = setTimeout(() => { if (conn === c && !c.open) { diag = "étape 2 · la liaison directe n'aboutit pas"; renderWaiting("Nouvelle tentative…"); retry(500); } }, 12000);
     conn.on("open", () => { clearTimeout(guard); diag = ""; lastData = Date.now(); sendMsg({ type: "hello", name, cid }); });
     conn.on("data", m => { lastData = Date.now(); if (m && m.type === "state") { if (pending && (!(m.screen === "q" || m.screen === "mq") || m.answered !== null || m.revealed || m.d !== pending.d || m.i !== pending.i)) pending = null; render(m); } });
-    conn.on("close", () => { if (conn === c) { renderWaiting("Reconnexion…"); retry(2000); } });
+    conn.on("close", () => { if (conn === c) { diag = "liaison fermée"; renderWaiting("Reconnexion…"); retry(2000); } });
     conn.on("error", () => { if (conn === c) retry(2000); });
   }
 
@@ -793,6 +793,8 @@ function startPad(target) {
       if (peer !== p) return;
       const t = (err && err.type) || "inconnue";
       if (t === "peer-unavailable") { diag = ""; renderWaiting("La télé n'est pas joignable"); retry(4000); return; }
+      // une coupure du service de mise en relation ne doit pas casser une liaison qui marche
+      if (conn && conn.open) { if (p.disconnected && !p.destroyed) { try { p.reconnect(); } catch (e) {} } return; }
       diag = "erreur " + t;
       renderWaiting("Nouvelle tentative…");
       if (!p.open || t === "network" || t === "server-error" || t === "socket-error" || t === "socket-closed") setTimeout(() => { if (peer === p) startPeer("erreur " + t + ", nouvel essai"); }, 3000);
@@ -803,7 +805,7 @@ function startPad(target) {
   setInterval(() => {
     if (conn && conn.open) {
       sendMsg({ type: "ping" });
-      if (Date.now() - lastData > 12000) { renderWaiting("Reconnexion…"); retry(200); }
+      if (Date.now() - lastData > 12000) { diag = "la télé ne répond plus"; renderWaiting("Reconnexion…"); retry(200); }
     }
   }, 3000);
 }
